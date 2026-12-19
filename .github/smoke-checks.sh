@@ -305,8 +305,9 @@ check_starts() {        # check_starts <configs> <tools> <apps>
         for f in "${files[@]}"; do [ -n "${f##*/}" ] && own["${f##*/}"]=1; done
         for f in "${files[@]}"; do
             # Programs, not libraries: Arch installs plugin .so files
-            # executable, and their optional dependencies are optional.
-            case "${f##*/}" in *.so|*.so.*) continue ;; esac
+            # executable, and their optional dependencies are optional. A .node
+            # is the same thing for Node.js: Orca ships koffi's for every libc.
+            case "${f##*/}" in *.so|*.so.*|*.node) continue ;; esac
             [ -f "$f" ] && [ -x "$f" ] && [ "$(head -c4 "$f" 2>/dev/null | tr -d '\0')" = $'\x7fELF' ] || continue
             while read -r lib; do
                 [ -n "${own[$lib]:-}" ] && continue
@@ -369,6 +370,7 @@ check_configs_load() {
     fi
     bat=$(command -v bat || command -v batcat)
     if [ -e "$x/bat/config" ] && [ -n "$bat" ]; then
+        echo x | timeout 60 "$bat" --paging=never &>/dev/null   # bat 0.27 builds its theme cache on the first start, and says so
         out=$(echo x | timeout 60 "$bat" --paging=never 2>&1 >/dev/null)
         [ -z "$out" ] && pass "bat: config and theme load" || flunk "bat: config or theme rejected" "$(head -10 <<< "$out")"
     fi
