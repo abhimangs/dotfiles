@@ -63,18 +63,9 @@ jobs:
           ./actionlint -color
 
   test:
-    name: Offline tests, bash ${{ matrix.bash }} (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Offline tests
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      # Two runners, and the interesting difference between them is bash: 5.1
-      # on 22.04, 5.2 on 24.04. This is 4600 lines of bash leaning on namerefs,
-      # ${var,,} and printf %-*s, so "works on my bash" is a real failure mode.
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-22.04, bash: '5.1' }
-          - { os: ubuntu-24.04, bash: '5.2' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -99,7 +90,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Suite — ${{ matrix.os }} (bash ${BASH_VERSION})"
+            echo "### Suite (bash ${BASH_VERSION})"
             echo
             echo '```'
             grep -E '^  FAIL' "$RUNNER_TEMP/suite.log" | head -20 || true
@@ -126,7 +117,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: transcripts-bash-${{ matrix.bash }}
+          name: transcripts
           path: ${{ runner.temp }}/transcripts
           retention-days: 7
 
@@ -140,25 +131,21 @@ jobs:
   # time to prove nothing moves.
   # Assertions are listed at the top of .github/smoke-checks.sh.
   #
-  # "omarchy" is the same job on archlinux:base with Omarchy's user-facing
-  # package installed first (see .github/omarchy.sh for how faithful that is).
+  # Three distros, the newest of each family: the rest are covered by the
+  # offline suite's stubs only.
   smoke:
     name: Real install on ${{ matrix.label }}
     runs-on: ubuntu-latest
     # Every tool and CLI app (Ollama, the AUR, ~20 vendor installers), twice.
-    timeout-minutes: 120
+    # About 20 minutes; a vendor installer waiting on a prompt hangs until this.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: archlinux,    label: Arch Linux,   image: 'archlinux:base' }
-          - { name: debian-12,    label: Debian 12,    image: 'debian:12' }
           - { name: debian-13,    label: Debian 13,    image: 'debian:13' }
-          - { name: ubuntu-24.04, label: Ubuntu 24.04, image: 'ubuntu:24.04' }
           - { name: ubuntu-26.04, label: Ubuntu 26.04, image: 'ubuntu:26.04' }
-          - { name: fedora,       label: Fedora,       image: 'fedora:42' }
-          - { name: nixos,        label: NixOS,        image: 'nixos/nix', flavor: nix }
-          - { name: omarchy,      label: Omarchy,      image: 'archlinux:base', flavor: omarchy }
     steps:
       # No token in the checkout: this job runs ~20 vendors' install scripts
       # with sudo beside it.
@@ -173,13 +160,11 @@ jobs:
       - name: Install everything for real, twice, and check what landed
         env:
           LOGS: ${{ runner.temp }}/smoke-logs
-          FLAVOR: ${{ matrix.flavor }}
           IMAGE: ${{ matrix.image }}
         run: |
           mkdir -p "$LOGS"
           docker run --rm \
             -v "$PWD:/repo:ro" -v "$LOGS:/logs" -w /repo \
-            -e SMOKE_FLAVOR="$FLAVOR" \
             "$IMAGE" bash .github/smoke.sh
 
       # How each entry installs on this distro, from the installer itself

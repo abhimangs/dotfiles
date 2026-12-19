@@ -343,7 +343,7 @@ path:
 
 **NixOS** installs into the user's nix profile from nixpkgs (`nix profile install nixpkgs#…`). It never edits `configuration.nix`. `bun` and `uv` come from nixpkgs. The other curl CLIs (Claude Code, Antigravity CLI, Codex, Cursor, Opencode, Kimi Code, and the rest of that set) and Zed are not offered: those installers drop glibc binaries into `~/.local/bin` (Zed unpacks into `~/.local/zed.app`), which do not start on NixOS without nix-ld, and the vendors do not publish a Nix package this installer will call official. Wispr Flow is an AppImage, which NixOS starts only with `programs.appimage` enabled in `configuration.nix`, so it is not offered either. Brave Origin, VS Code and VS Code Insiders, Docker, Flatpak, Tailscale, Ollama, and the same Arch-only set are stripped too: those belong in a NixOS module or have no official Nix build. Claude Desktop, Slack, Discord Canary, Bitwarden, and LocalSend are stripped for the same reason.
 
-CI runs a real headless install on `fedora:42` and `nixos/nix` beside the existing Arch/Debian/Ubuntu/Omarchy jobs.
+CI covers both with the offline suite only, not with a real install. See [CI](#ci).
 
 ### Debian/Ubuntu-only items
 
@@ -507,7 +507,7 @@ The installer works on an [Omarchy](https://github.com/omacom/omarchy) machine (
 - **The plan names what it replaces.** For alacritty, btop, ghostty, kitty, lazygit and tmux, a row reads `replaces Omarchy's themed copy — Omarchy's theme switcher won't recolour it`, next to the usual backup row.
 - **starship.toml.** A file byte-identical to the one Omarchy ships is treated as Omarchy's: it is backed up and replaced. Any edited one is kept, as everywhere ("keep your existing starship.toml").
 - **Write-through caveat.** One line in the plan and one in the summary: `Omarchy's refresh and font commands copy over ~/.config files, so on these links they can write into ~/dotfiles or replace the link with a plain file; doctor.sh reports it.` Run `bash doctor.sh` to see which links are still ours.
-- **CI.** The `omarchy` job installs `omarchy-settings` from Omarchy's signed repo into `archlinux:base` and runs the installer there as a non-root user. It does not install the full desktop. See [CI](#ci).
+- **CI.** Covered by the offline suite, against a fake Omarchy tree. Omarchy itself is not installed there. See [CI](#ci).
 
 ## CI
 
@@ -516,7 +516,7 @@ The installer works on an [Omarchy](https://github.com/omacom/omarchy) machine (
 | Job | What it answers |
 |-----|-----------------|
 | `Lint (shellcheck, actionlint)` | shellcheck (errors fail; findings on touched lines are annotated) and actionlint. |
-| `Offline tests, bash 5.1 / 5.2` | `tests/run.sh`: the whole installer, its TUI menu included, against stubbed package managers, on Ubuntu 22.04 (bash 5.1) and 24.04 (bash 5.2). |
+| `Offline tests` | `tests/run.sh`: the whole installer, its TUI menu included, against stubbed package managers for every supported distro. |
 | `Real install on <distro>` | The real thing, in a container, for every distro below: everything a headless box (a server, a container) is offered. Desktop apps are planned but not installed; installing them made the Arch jobs take about 55 minutes. |
 | `Reminder to re-deploy linux.sh` | A warning, never a failure, when `linux.sh` changed. |
 
@@ -525,11 +525,8 @@ The real jobs run `.github/smoke.sh` (the same script for all of them) as a user
 | Distro | `<name>` | Image |
 |--------|----------|-------|
 | Arch Linux | archlinux | `archlinux:base` |
-| Debian 12, Debian 13 | debian-12, debian-13 | `debian:12`, `debian:13` |
-| Ubuntu 24.04, Ubuntu 26.04 | ubuntu-24.04, ubuntu-26.04 | `ubuntu:24.04`, `ubuntu:26.04` |
-| Fedora | fedora | `fedora:42` |
-| NixOS | nixos | `nixos/nix` (ID=nixos written in; packages via nix profile) |
-| Omarchy | omarchy | `archlinux:base` with `omarchy-settings` from Omarchy's repo, a user created from its `/etc/skel` |
+| Debian 13 | debian-13 | `debian:13` |
+| Ubuntu 26.04 LTS | ubuntu-26.04 | `ubuntu:26.04` |
 
 Each one:
 
@@ -539,8 +536,6 @@ Each one:
 4. Checks the disk: every stowed config resolves into the repo copy with no dangling link, `~/.gitconfig` and `~/.bashrc` are the repo's, and `doctor.sh` exits 0 and says `no drift`.
 5. Checks that it works, not just that it landed: every executable an entry installed finds all its shared libraries (`ldd`; a curl CLI runs `--version` instead), and each config loads in the version this distro installed: a warm `zsh -i` prints nothing, `bash -i` prints no errors, `nvim --headless`, `tmux source-file`, `starship prompt`, `fastfetch`, `bat` and `git config` accept ours.
 6. Runs the install a second time: it must exit 0 and print no `Installing ...` for any package.
-
-The `omarchy` job adds: every file Omarchy seeded and our configs replace (`tmux`, `lazygit`, `btop`, `starship.toml`, `.bashrc`) is in `.bak` byte for byte; `~/.bashrc.orig` is Omarchy's; `OMARCHY_PATH` still reaches login and interactive shells; `/etc/os-release` is Omarchy's (`ID=omarchy`, `ID_LIKE=arch`) and the installer still took the Arch path; the plan printed the three Omarchy notices.
 
 A vendor that cannot run in CI fails the build until someone decides otherwise: `.github/smoke-allow.txt` is the allow-list (a regex and a reason per line, empty today). An allowed failure still prints a warning on every run. On failure the transcripts are uploaded as the `smoke-<name>` artifact. Every run also writes, per job, a table of how each entry installs on that distro (the porcelain's `<how>` field) to the run's summary page and the `table-<name>` artifact. `.github/smoke-checks.sh` holds the assertions.
 

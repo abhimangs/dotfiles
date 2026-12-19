@@ -65,8 +65,7 @@ RC=0
 run_logged() {          # run_logged <name> <install.sh args...>
     local name="$1"; shift
     # script(1) runs `$SHELL -c …`. After the installer chsh's to zsh, that is
-    # zsh — and on the nixos/nix image zshenv dies without /etc/set-environment
-    # before bash install.sh ever starts. Pin SHELL to bash for the wrapper.
+    # zsh. Pin SHELL to bash for the wrapper.
     local _sh
     _sh=$(command -v bash) || _sh=/bin/bash
     printf '\n\n\n\n\n' | SHELL="$_sh" script -qec "$_sh install.sh $* --no-color --ascii" /dev/null \
@@ -333,8 +332,7 @@ tty_out() {
 }
 
 # Linked is not loaded: each config, read by the version of its program this
-# distro actually installed (Debian 12's tmux and Neovim are years
-# behind Arch's). Only what a headless box installs: the terminals and
+# distro actually installed (Debian's tmux is behind Arch's). Only what a headless box installs: the terminals and
 # launchers are GUI entries, never installed here.
 check_configs_load() {
     local x="${XDG_CONFIG_HOME:-$HOME/.config}" out bat rc

@@ -14,7 +14,7 @@ Thanks for helping. This repo is GNU Stow dotfiles plus one installer, `install.
 bash tests/run.sh    # offline suite, stubbed package managers
 ```
 
-Both must pass. CI runs them on bash 5.1 and 5.2, then a real install on Arch, Omarchy, Debian 12/13 and Ubuntu 24.04/26.04.
+Both must pass. CI runs them, then a real install on Arch, Debian 13 and Ubuntu 26.04.
 
 ## Adding a config or app
 

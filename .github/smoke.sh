@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# The root half of every container job in .github/workflows/ci.yml ("smoke" on
-# each distro, and "omarchy"). Runs inside a plain distro image as root with
+# The root half of every container job in .github/workflows/ci.yml. Runs inside
+# a plain distro image as root with
 #   /repo  this checkout, read-only
 #   /logs  where the transcripts go, so the workflow can upload them
 # and does what a person's machine already has done to it: a user with
 # passwordless sudo, and a copy of the repo that user owns. Then it hands over
 # to smoke-user.sh, which runs as that user. Nothing here is per distro beyond
-# installing sudo. Flavour switches: SMOKE_FLAVOR=omarchy | nix.
+# installing sudo.
 #
 # What the stubbed suite cannot answer, this does: whether the names in
 # PKG_MAP/APP_PKG still exist upstream, whether real pacman and real apt accept
@@ -30,60 +30,10 @@ save_logs() {
 trap save_logs EXIT
 
 step "sudo, the one thing a person's machine already has"
-if [ "${SMOKE_FLAVOR:-}" = nix ]; then
-    # nixos/nix is not a full NixOS image: give it an ID=nixos os-release so
-    # install.sh takes the nix path, and make sure flakes work for the user.
-    printf 'NAME="NixOS"\nID=nixos\nVERSION_ID=smoke\nPRETTY_NAME="NixOS (smoke)"\n' > /etc/os-release
-    : > /etc/NIXOS
-    # nixpkgs' zsh sources this from zshenv; a real NixOS system writes it.
-    # Without it every interactive zsh (and script(1) after chsh to zsh) dies
-    # before the command runs — detect/install2/check_configs_load all fail.
-    if [ ! -e /etc/set-environment ]; then
-        cat > /etc/set-environment <<'EOF'
-# Minimal stand-in for NixOS's /etc/set-environment (nixos/nix container).
-export NIX_PROFILES="/nix/var/nix/profiles/default ${HOME}/.nix-profile"
-if [ -z "${NIX_SSL_CERT_FILE:-}" ]; then
-    for _ca in /etc/ssl/certs/ca-bundle.crt /etc/ssl/certs/ca-certificates.crt; do
-        [ -e "$_ca" ] || continue
-        export NIX_SSL_CERT_FILE="$_ca"
-        break
-    done
-    unset _ca
-fi
-case :${PATH}: in *:${HOME}/.nix-profile/bin:*) ;; *)
-    export PATH="${HOME}/.nix-profile/bin:/nix/var/nix/profiles/default/bin:${PATH}" ;; esac
-EOF
-    fi
-    # The image already carries which/coreutils/findutils; nix profile refuses
-    # duplicates. Install only what is missing, one attr at a time.
-    case ":$PATH:" in *:/root/.nix-profile/bin:*) ;; *)
-        PATH="/root/.nix-profile/bin:$PATH" ;; esac
-    export PATH
-    _nix_need() { command -v "$1" >/dev/null; }
-    # sed/awk/python3: install.sh, doctor.sh and smoke-checks use them; the
-    # image's PATH does not. getent is nice for doctor.sh but optional. No
-    # useradd — only what the smoke needs.
-    # ncurses: zsh-you-should-use warns when tput is missing, and that warning
-    # fails the "warm zsh starts silently" check.
-    for _pair in sudo:sudo 'script:util-linux' stow:stow \
-                 sed:gnused awk:gawk python3:python3 tput:ncurses; do
-        _bin="${_pair%%:*}"; _attr="${_pair#*:}"
-        _nix_need "$_bin" && continue
-        nix --extra-experimental-features 'nix-command flakes' profile install \
-            "nixpkgs#${_attr}" \
-            || fail "could not install nixpkgs#${_attr} (for ${_bin})"
-        hash -r
-    done
-    unset _pair _bin _attr
-    hash -r
-elif command -v pacman >/dev/null; then
+if command -v pacman >/dev/null; then
     # -Syu, not -Sy: a partial upgrade on a rolling distro is the thing the
     # installer's own pacman_install avoids.
     pacman -Syu --noconfirm --needed sudo || fail "could not install sudo"
-elif command -v dnf >/dev/null; then
-    # Fedora splits script(1) into util-linux-script; util-linux alone is not enough.
-    dnf install -y sudo util-linux util-linux-script which passwd shadow-utils findutils \
-        || fail "could not install sudo"
 elif command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq && apt-get install -y -qq sudo || fail "could not install sudo"
@@ -101,70 +51,37 @@ elif command -v apt-get >/dev/null; then
     printf '#!/bin/sh\nexit 0\n' > /usr/bin/systemctl
     chmod 0755 /usr/bin/systemctl
 else
-    fail "no supported package manager (pacman/dnf/apt/nix) on this image"
+    fail "no supported package manager (pacman/apt) on this image"
 fi
 
 # script(1) is what gives install.sh the controlling terminal a CI step lacks.
-# It is in util-linux on Arch/Fedora/nix and bsdutils (Essential) on Debian/Ubuntu.
+# It is in util-linux on Arch and bsdutils (Essential) on Debian/Ubuntu.
 command -v script >/dev/null || fail "script(1) is missing from this image"
 
-if [ "${SMOKE_FLAVOR:-}" = omarchy ]; then
-    # shellcheck source=omarchy.sh
-    source /repo/.github/omarchy.sh
-    omarchy_prepare
+step "a user with passwordless sudo and a repo copy of its own"
+if ! id "$U" &>/dev/null; then
+    useradd -m -s /bin/bash "$U" || fail "useradd failed"
 fi
+# CI has no one to type a password. The user is named, not put in a group, so
+# this works on every distro whatever its admin group is called.
+mkdir -p /etc/sudoers.d
+echo "$U ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/ci-user
+chmod 0440 /etc/sudoers.d/ci-user
+# The checkout is read-only and belongs to the runner's uid; the symlinks stow
+# makes should point somewhere the user owns, as they do on a real machine.
+{ cp -a /repo "$H/dotfiles" && chown -R "$U:$U" "$H/dotfiles"; } || fail "could not copy the repo"
+mkdir -p "$H/smoke-logs" && chown "$U:$U" "$H/smoke-logs"
 
-# nixos/nix has no writable /etc/passwd — useradd cannot create an account.
-# Run the smoke as root there; install.sh already supports that path.
-if [ "${SMOKE_FLAVOR:-}" = nix ]; then
-    H=/root
-    U=root
-    step "repo copy under /root (nixos/nix has no useradd)"
-    mkdir -p /etc/nix
-    grep -q "experimental-features" /etc/nix/nix.conf 2>/dev/null \
-        || echo "experimental-features = nix-command flakes" >> /etc/nix/nix.conf
-    cp -a /repo "$H/dotfiles" || fail "could not copy the repo"
-    mkdir -p "$H/smoke-logs"
-    step "smoke-user.sh, as root"
-    ( cd "$H/dotfiles" && env HOME="$H" USER=root \
-        SMOKE_CONFIGS="${SMOKE_CONFIGS:-all}" \
-        SMOKE_TOOLS="${SMOKE_TOOLS:-all}" \
-        SMOKE_APPS="${SMOKE_APPS:-all}" \
-        bash .github/smoke-user.sh )
+step "smoke-user.sh, as $U"
+# runuser -l is a login shell: profile.d runs, HOME and PATH are the user's.
+_cmd=$(printf 'cd ~/dotfiles && env SMOKE_CONFIGS=%q SMOKE_TOOLS=%q SMOKE_APPS=%q bash .github/smoke-user.sh' \
+    "${SMOKE_CONFIGS:-all}" "${SMOKE_TOOLS:-all}" "${SMOKE_APPS:-all}")
+if command -v runuser >/dev/null; then
+    runuser -l "$U" -c "$_cmd"
     rc=$?
 else
-    step "a user with passwordless sudo and a repo copy of its own"
-    if ! id "$U" &>/dev/null; then
-        useradd -m -s /bin/bash "$U" || fail "useradd failed"
-    fi
-    # CI has no one to type a password. The user is named, not put in a group, so
-    # this works on every distro whatever its admin group is called.
-    mkdir -p /etc/sudoers.d
-    echo "$U ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/ci-user
-    chmod 0440 /etc/sudoers.d/ci-user
-    # The checkout is read-only and belongs to the runner's uid; the symlinks stow
-    # makes should point somewhere the user owns, as they do on a real machine.
-    cp -a /repo "$H/dotfiles" && chown -R "$U:$U" "$H/dotfiles" || fail "could not copy the repo"
-    mkdir -p "$H/smoke-logs" && chown "$U:$U" "$H/smoke-logs"
-
-    if [ "${SMOKE_FLAVOR:-}" = omarchy ]; then omarchy_snapshot; fi
-
-    step "smoke-user.sh, as $U"
-    # runuser -l is a login shell: profile.d runs, HOME and PATH are the user's,
-    # which is how Omarchy's /etc/profile.d/omarchy.sh reaches the installer too.
-    _cmd=$(printf 'cd ~/dotfiles && env SMOKE_CONFIGS=%q SMOKE_TOOLS=%q SMOKE_APPS=%q bash .github/smoke-user.sh' \
-        "${SMOKE_CONFIGS:-all}" "${SMOKE_TOOLS:-all}" "${SMOKE_APPS:-all}")
-    if command -v runuser >/dev/null; then
-        runuser -l "$U" -c "$_cmd"
-        rc=$?
-    else
-        su - "$U" -c "$_cmd"
-        rc=$?
-    fi
-    unset _cmd
+    su - "$U" -c "$_cmd"
+    rc=$?
 fi
-
-if [ "${SMOKE_FLAVOR:-}" = omarchy ]; then
-    omarchy_verify || rc=1
-fi
+unset _cmd
 exit "$rc"

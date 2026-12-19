@@ -3124,7 +3124,7 @@ unset mrt
 
 # ── Omarchy ──────────────────────────────────────────────────────────────────
 # A fake OMARCHY_PATH tree: stand-ins shaped like Omarchy v4's files. The real
-# ones are exercised by the CI omarchy job, against Omarchy's own package.
+# ones are Omarchy's own package's, which nothing here installs.
 echo "── Omarchy ──────────────────────────────────────────────"
 mkdir -p "$WORK/omarchy/config/kitty" "$WORK/omarchy/config/tmux"
 printf 'add_newline = false\nformat = "$directory$character"\n' > "$WORK/omarchy/config/starship.toml"
