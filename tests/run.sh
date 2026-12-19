@@ -968,6 +968,12 @@ want    curl-newapps-again 'Ollama already installed — installer runs again to
                                                    'the plan discloses the reinstall'
 want    curl-newapps-again 'Downloading installer for .*Ollama' 'and it runs'
 
+# 15q1. Postman CLI: its installer's question on the terminal is answered for it.
+#       Unanswered, it stopped every real install there.
+run     postman-cli ubuntu "$WORK/k-sel" DOTFILES_APPS="postman-cli"
+check   postman-cli 0
+want    postman-cli 'Postman CLI installed' 'installed without asking about coding agents'
+
 # 15q2. Wispr Flow: the vendor's script on every distro but NixOS. The stub
 #       fails the run if the app would be opened, or if on Omarchy the script
 #       could still reach the terminal for its dictation question.

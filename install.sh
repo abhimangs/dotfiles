@@ -4910,12 +4910,11 @@ APP_CURL_ENV[antigravity-cli]="HOME=$RUN_TMPDIR/agy-home"
 APP_CURL_ARGS[antigravity-cli]="--dir $HOME/.local/bin"
 # Postman's only writes when its bin dir is off PATH, which CURL_APP_PATH
 # prevents; this is its documented opt-out, in case that check ever changes.
-# It also appends a "Postman CLI is installed" block to ~/.claude/CLAUDE.md and
-# ~/.codex/AGENTS.md (creating them) whenever those directories exist — every
-# Claude Code / Codex session's own instructions, written unasked. No opt-out
-# but the two roots it reads, pointed at a directory that does not exist, which
-# it skips. Never created here, so nothing is written there either.
-APP_CURL_ENV[postman-cli]="POSTMAN_CLI_NO_MODIFY_PATH=1 CLAUDE_CONFIG_DIR=$RUN_TMPDIR/no-agent-config CODEX_HOME=$RUN_TMPDIR/no-agent-config"
+# POSTMAN_CLI_SKIP answers no, for the user, to adding a Postman note to the
+# global ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md, and to its agent plugins.
+# It asks on /dev/tty, which </dev/null does not reach, and waited there
+# forever. Both can be added later: postman agent --help.
+APP_CURL_ENV[postman-cli]="POSTMAN_CLI_NO_MODIFY_PATH=1 POSTMAN_CLI_SKIP=agent-discovery-hints,agent-plugins"
 # Its last step opens the app; the app menu does that when the user wants it.
 APP_CURL_ARGS[wispr-flow]="--no-start"
 

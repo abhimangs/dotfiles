@@ -921,6 +921,21 @@ chmod +x "$HOME/.local/zed.app/bin/zed"
 ln -sf "$HOME/.local/zed.app/bin/zed" "$HOME/.local/bin/zed"
 ZED_SH
             ;;
+        *dl-cli.pstmn.io/*)
+            # Asks on /dev/tty about coding agents unless told to skip it, and
+            # the real one then waits there forever.
+            cat > "$out" <<'POSTMAN_SH'
+#!/bin/sh
+case ",${POSTMAN_CLI_SKIP:-}," in
+    *,agent-discovery-hints,*) ;;
+    *) echo "STUBFAIL: Postman's installer would ask about coding agents" >&2 ;;
+esac
+[ "${POSTMAN_CLI_NO_MODIFY_PATH:-}" = 1 ] || echo '# STUB PATH BLOCK (postman)' >> "$HOME/.zshrc"
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\necho postman stub "$@"\n' > "$HOME/.local/bin/postman"
+chmod +x "$HOME/.local/bin/postman"
+POSTMAN_SH
+            ;;
         *dl.wisprflow.com/*)
             # Two things the real one does that a run must prevent: it opens the
             # app unless told --no-start, and on Omarchy it asks on /dev/tty,
