@@ -968,6 +968,29 @@ want    curl-newapps-again 'Ollama already installed — installer runs again to
                                                    'the plan discloses the reinstall'
 want    curl-newapps-again 'Downloading installer for .*Ollama' 'and it runs'
 
+# 15q2. Wispr Flow: the vendor's script on every distro but NixOS. The stub
+#       fails the run if the app would be opened, or if on Omarchy the script
+#       could still reach the terminal for its dictation question.
+for _d in arch ubuntu fedora; do
+    RUN_ARGS=--gui run wispr-$_d "$_d" "$WORK/k-sel" DOTFILES_APPS="wispr-flow"
+    check  wispr-$_d 0
+    want   wispr-$_d 'Wispr Flow installed' 'installed by its own script'
+    nowant wispr-$_d 'Failed \('            'and nothing reached the failure list'
+done
+RUN_ARGS=--gui rerun wispr-again wispr-ubuntu "$WORK/k-sel" DOTFILES_APPS="wispr-flow"
+check   wispr-again 0
+want    wispr-again 'Wispr Flow already installed' 'found in ~/.local/bin'
+nowant  wispr-again 'Downloading installer'        'not downloaded again, as the app updates itself'
+build_root "$WORK/run/wispr-omarchy" omarchy
+printf '#!/bin/sh\nexit 0\n' > "$WORK/run/wispr-omarchy/bin/omarchy-dictation-use"
+chmod +x "$WORK/run/wispr-omarchy/bin/omarchy-dictation-use"
+RUN_ARGS=--gui install_pass "$WORK/run/wispr-omarchy" "$WORK/run/wispr-omarchy" "$WORK/k-sel" DOTFILES_APPS="wispr-flow"
+check   wispr-omarchy 0
+want    wispr-omarchy 'Wispr Flow installed' 'installed on Omarchy with no terminal to ask on'
+RUN_ARGS="--list --porcelain --gui" run wispr-nix nix "$WORK/k-none"
+check   wispr-nix 0
+nowant  wispr-nix $'\twispr-flow\t' 'NixOS does not offer it: an AppImage does not start there'
+
 echo
 echo "── the menu ─────────────────────────────────────────────"
 # The menu draws itself, so these drive it by keystroke on a real pty. TERM has

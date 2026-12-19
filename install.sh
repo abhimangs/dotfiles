@@ -335,7 +335,7 @@ strip_items() {
 }
 
 GUI_CONFIGS=(ghostty kitty rofi ulauncher mpv)
-GUI_APPS=(brave-beta brave-stable vscode vscode-insiders zed antigravity-ide antigravity notion obsidian claude-desktop chatgpt slack discord-canary alacritty wezterm vicinae vlc obs-studio zoom bitwarden keepassxc localsend emdash t3code photocraft postman)
+GUI_APPS=(brave-beta brave-stable vscode vscode-insiders zed antigravity-ide antigravity notion obsidian claude-desktop chatgpt slack discord-canary alacritty wezterm vicinae vlc obs-studio zoom bitwarden keepassxc localsend wispr-flow emdash t3code photocraft postman)
 
 # No fallback to a shared /tmp. Everything below writes here — the bashrc
 # rewrite, downloaded keyrings that get sudo-installed into /etc — and in a
@@ -4622,7 +4622,7 @@ dep_pkg_name() {
 }
 
 # ── Applications ──────────────────────────────────────────────────────────────
-APPS_LIST=(brave-beta brave-stable vscode vscode-insiders neovim zed alacritty wezterm antigravity-ide claude-code antigravity antigravity-cli codex-cli cursor-cli opencode kimi-code muse hermes devin grok-cli mistral-cli ori pi-cli deepseek-harness orca emdash t3code ollama postman-cli postman notion-cli bun uv vicinae notion obsidian chatgpt claude-desktop slack discord-canary bitwarden keepassxc localsend syncthing vlc obs-studio photocraft zoom flatpak docker tailscale)
+APPS_LIST=(brave-beta brave-stable vscode vscode-insiders neovim zed alacritty wezterm antigravity-ide claude-code antigravity antigravity-cli codex-cli cursor-cli opencode kimi-code muse hermes devin grok-cli mistral-cli ori pi-cli deepseek-harness orca emdash t3code ollama postman-cli postman notion-cli bun uv vicinae notion obsidian chatgpt claude-desktop slack discord-canary bitwarden keepassxc localsend wispr-flow syncthing vlc obs-studio photocraft zoom flatpak docker tailscale)
 if [[ "$DISTRO" == "debian" ]]; then
     # Notion (no official Linux build), Obsidian (only a vendor .deb/AppImage on
     # apt, no repo), the Antigravity desktop/IDE (upstream packaging still a
@@ -4667,6 +4667,9 @@ if [[ "$DISTRO" == "nix" ]]; then
     # APP_TYPE_NIX routes them to nixpkgs.
     strip_items APPS_LIST claude-code antigravity-cli codex-cli cursor-cli \
         opencode kimi-code muse hermes devin grok-cli mistral-cli ori pi-cli postman-cli notion-cli zed
+    # An AppImage, which NixOS starts only with programs.appimage turned on in
+    # configuration.nix.
+    strip_items APPS_LIST wispr-flow
 fi
 # No display server → drop everything that needs one, keeping the CLI tools
 [ "$IS_HEADLESS" -eq 1 ] && strip_items APPS_LIST "${GUI_APPS[@]}"
@@ -4723,6 +4726,7 @@ APP_LABEL[uv]="uv"
 APP_LABEL[bitwarden]="Bitwarden"
 APP_LABEL[keepassxc]="KeePassXC"
 APP_LABEL[localsend]="LocalSend"
+APP_LABEL[wispr-flow]="Wispr Flow"
 APP_LABEL[syncthing]="Syncthing"
 
 # paru and pacman both resolve through arch_install — repo first, AUR second —
@@ -4801,6 +4805,9 @@ APP_TYPE[syncthing]="pacman"
 # AUR-only; -bin is the prebuilt one, where plain `localsend` builds Flutter
 # from source.
 APP_TYPE[localsend]="paru"
+# The vendor script on every distro: the AUR's wispr-flow-* are community
+# repackagings, which it warns about as competing builds.
+APP_TYPE[wispr-flow]="curl"
 # The vendor script on Arch too, like tailscale. extra/ollama is the CPU build
 # (-cuda/-rocm/-vulkan are separate packages to choose between); the script
 # detects the GPU, fetches the matching runtime, creates the ollama user and
@@ -4909,6 +4916,8 @@ APP_CURL_ARGS[antigravity-cli]="--dir $HOME/.local/bin"
 # but the two roots it reads, pointed at a directory that does not exist, which
 # it skips. Never created here, so nothing is written there either.
 APP_CURL_ENV[postman-cli]="POSTMAN_CLI_NO_MODIFY_PATH=1 CLAUDE_CONFIG_DIR=$RUN_TMPDIR/no-agent-config CODEX_HOME=$RUN_TMPDIR/no-agent-config"
+# Its last step opens the app; the app menu does that when the user wants it.
+APP_CURL_ARGS[wispr-flow]="--no-start"
 
 # Where each curl app's installer comes from and which shell runs it. One case,
 # read by the apps loop to install and by the menu's details pane to say where
@@ -4963,6 +4972,11 @@ curl_app_source() {             # curl_app_source <app> — sets _curl_url and _
         # Unpacks into ~/.local/zed.app, links ~/.local/bin/zed and only
         # *prints* the PATH line — no rc file is written.
         zed)             _curl_url="https://zed.dev/install.sh"                ; _shell="sh" ;;
+        # A signed AppImage in ~/.local/share/wispr-flow, linked as
+        # ~/.local/bin/wispr-flow; no rc file is written. sudo only for an
+        # AppArmor profile (Ubuntu 23.10+) and wtype/wl-clipboard on wlroots
+        # desktops. On Omarchy it can ask a question: see the apps loop.
+        wispr-flow)      _curl_url="https://dl.wisprflow.com/wispr-flow/linux/install.sh" ; _shell=bash ;;
     esac
 }
 
@@ -5146,6 +5160,8 @@ APP_BIN[uv]="uv"
 # (zfs-zed), which is on Ubuntu's and Fedora's PATH and root's everywhere, so on
 # a ZFS machine Zed read as installed and never went in.
 APP_BIN[zed]="$HOME/.local/bin/zed"
+# Not in APP_UPDATE: the app updates itself.
+APP_BIN[wispr-flow]="wispr-flow"
 
 # Debian/Ubuntu overrides — package names and install mechanism differ
 declare -A APP_PKG_DEB
@@ -5196,6 +5212,7 @@ APP_TYPE_DEB[uv]="curl"
 APP_TYPE_DEB[zed]="curl"
 APP_TYPE_DEB[bitwarden]="bitwarden"
 APP_TYPE_DEB[localsend]="localsend"
+APP_TYPE_DEB[wispr-flow]="curl"
 APP_TYPE_DEB[syncthing]="syncthing"
 # vlc/flatpak/keepassxc fall through to the "apt" default below
 
@@ -5375,6 +5392,7 @@ APP_DESC[uv]="Python package and project manager"
 APP_DESC[bitwarden]="password manager"
 APP_DESC[keepassxc]="offline password manager"
 APP_DESC[localsend]="send files to devices nearby"
+APP_DESC[wispr-flow]="voice dictation in any app"
 APP_DESC[syncthing]="continuous file sync between devices"
 
 APP_NOTE[brave-beta]="the beta channel"
@@ -5426,6 +5444,7 @@ APP_NOTE[tailscale]="log in after with: sudo tailscale up"
 APP_NOTE[ollama]="sets up the GPU runtime and ollama.service; its installer reruns to update"
 APP_NOTE[uv]="your rc files are left untouched"
 APP_NOTE[bitwarden]="amd64 only on Debian/Ubuntu"
+APP_NOTE[wispr-flow]="x86_64 only; open it from the app menu to set it up, and it updates itself"
 APP_NOTE[syncthing]="not started for you; web UI on 127.0.0.1:8384"
 
 DEP_DESC[bat]="cat with syntax highlighting"
@@ -5521,6 +5540,7 @@ APP_GROUP[ollama]="AI agents"
 APP_GROUP[bitwarden]="Utilities"
 APP_GROUP[keepassxc]="Utilities"
 APP_GROUP[localsend]="Utilities"
+APP_GROUP[wispr-flow]="Utilities"
 APP_GROUP[syncthing]="Utilities"
 
 # ── Does a directory-shaped config target conflict? ──────────────────────────
@@ -8169,6 +8189,16 @@ if [ "${#APPS[@]}" -gt 0 ]; then
                     # execs pi. With no terminal it takes the default action and
                     # skips the other two.
                     _nott=(); case "$app" in devin|pi-cli) _nott=(setsid -w) ;; esac
+                    # Wispr Flow's asks on /dev/tty whether to take over Omarchy's
+                    # dictation keys when another backend has them; with no
+                    # terminal it keeps that backend and prints how to switch.
+                    # Omarchy only: elsewhere its sudo needs the terminal, where
+                    # the password is cached. wtype, the package it would have
+                    # used sudo for there, goes in first.
+                    if [ "$app" = wispr-flow ] && command -v omarchy-dictation-use &>/dev/null; then
+                        ensure_cmd wtype
+                        _nott=(setsid -w)
+                    fi
                     # One retry, as for updates: a vendor endpoint that drops a
                     # single request is not a failed install. Kimi's script looks
                     # its version up with one curl and no retry, and lost it on two

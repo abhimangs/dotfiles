@@ -921,6 +921,22 @@ chmod +x "$HOME/.local/zed.app/bin/zed"
 ln -sf "$HOME/.local/zed.app/bin/zed" "$HOME/.local/bin/zed"
 ZED_SH
             ;;
+        *dl.wisprflow.com/*)
+            # Two things the real one does that a run must prevent: it opens the
+            # app unless told --no-start, and on Omarchy it asks on /dev/tty,
+            # which </dev/null does not reach.
+            cat > "$out" <<'WISPR_SH'
+#!/usr/bin/env bash
+case " $* " in *" --no-start "*) ;; *) echo "STUBFAIL: Wispr Flow's installer would open the app" >&2 ;; esac
+if command -v omarchy-dictation-use >/dev/null 2>&1 && { : < /dev/tty; } 2>/dev/null; then
+    echo "STUBFAIL: Wispr Flow's installer could ask on the terminal" >&2
+fi
+mkdir -p "$HOME/.local/share/wispr-flow" "$HOME/.local/bin"
+printf '#!/bin/sh\necho wispr-flow stub "$@"\n' > "$HOME/.local/share/wispr-flow/WisprFlow.AppImage"
+chmod +x "$HOME/.local/share/wispr-flow/WisprFlow.AppImage"
+ln -sfn "$HOME/.local/share/wispr-flow/WisprFlow.AppImage" "$HOME/.local/bin/wispr-flow"
+WISPR_SH
+            ;;
         *bun.com/install)
             # Three contracts in one installer: it unpacks a zip, so ensure_cmd unzip
             # has to have run; its PATH block is guarded by ~/.bun/bin being on

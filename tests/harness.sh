@@ -377,6 +377,7 @@ claude-desktop
 keepassxc
 syncthing
 localsend-bin
+wtype
 libayatana-appindicator3-1
 fresh-editor
 mpv
